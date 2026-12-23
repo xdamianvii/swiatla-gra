@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
     />
-    <title>Traffic Control PL — v0.6</title>
+    <title>Traffic Control PL — v0.6.1</title>
     <style>
       :root {
         --bg: #0b1120;
@@ -36,8 +36,6 @@
         justify-content: center;
         padding: 10px;
       }
-
-      /* EKRAN MENU */
       #menuScreen {
         width: min(720px, 100%);
         background: rgba(17, 24, 39, 0.94);
@@ -99,8 +97,6 @@
         color: var(--muted);
         line-height: 1.4;
       }
-
-      /* EKRAN GRY */
       #gameScreen {
         width: min(860px, 100%);
         display: none;
@@ -155,8 +151,6 @@
         background: #3f6212;
         box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
       }
-
-      /* MOBILNY PASEK SYGNALIZACJI */
       .hud-lights {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
@@ -187,8 +181,6 @@
       .light-btn.green .dot {
         background: var(--green);
       }
-
-      /* BANER ZWYCIĘSTWA */
       #winBanner {
         display: none;
         background: rgba(20, 83, 45, 0.92);
@@ -203,14 +195,12 @@
     </style>
   </head>
   <body>
-    <!-- MENU WYBORU POZIOMU -->
     <section id="menuScreen">
       <h1>Traffic Control PL</h1>
       <p>Wybierz układ skrzyżowania (czysta mapa wektorowa, bez stojących aut z satelity).</p>
       <div id="levelGrid" class="level-grid"></div>
     </section>
 
-    <!-- EKRAN ROZGRYWKI -->
     <section id="gameScreen">
       <div class="hud-top">
         <div class="stats">
@@ -243,14 +233,13 @@
     </section>
 
     <script>
-      // 1. KONFIGURACJA 3 POZIOMÓW (łatwa do wyniesienia do levels.js)
       const LEVELS = [
         {
           id: "rondo",
           badge: "Poziom 1",
           name: "Rondo Dmowskiego",
           city: "Warszawa — inspiracja",
-          desc: "4 wloty i centralna wyspa. Steruj wpuszczaniem aut na tarczę ronda.",
+          desc: "4 wloty i centralna wyspa. Auta wjeżdżają na pierścień i krążą po rondzie.",
           kind: "roundabout",
           goal: 15,
           spawnEvery: 52,
@@ -263,7 +252,7 @@
           badge: "Poziom 2",
           name: "al. Pokoju / Mogilska",
           city: "Kraków — inspiracja",
-          desc: "Szeroka arteria 2+2 z pasem zieleni i torowiskiem tramwajowym pośrodku.",
+          desc: "Szeroka arteria 2+2 z torowiskiem tramwajowym (tramwaj daje +2 pkt).",
           kind: "artery",
           goal: 22,
           spawnEvery: 42,
@@ -276,7 +265,7 @@
           badge: "Poziom 3",
           name: "Węzeł Grunwaldzki",
           city: "Wrocław — inspiracja",
-          desc: "Rozbudowane skrzyżowanie z większym natężeniem ruchu, autobusami i pieszymi.",
+          desc: "Rozbudowane skrzyżowanie z większym natężeniem ruchu i tramwajami.",
           kind: "junction",
           goal: 30,
           spawnEvery: 34,
@@ -286,7 +275,6 @@
         },
       ];
 
-      // 2. REFERENCJE DOM
       const menuScreen = document.getElementById("menuScreen");
       const levelGrid = document.getElementById("levelGrid");
       const gameScreen = document.getElementById("gameScreen");
@@ -307,7 +295,6 @@
       const btnNextLevel = document.getElementById("btnNextLevel");
       const lightButtons = [...document.querySelectorAll(".light-btn")];
 
-      // 3. GEOMETRIA
       const laneW = 28;
       const roadW = laneW * 4;
       const sidewalkW = 18;
@@ -317,6 +304,7 @@
       const roadRight = cx + roadW / 2;
       const roadTop = cy - roadW / 2;
       const roadBottom = cy + roadW / 2;
+      const ROUNDABOUT_R = 64;
 
       const Y_WB_OUTER = cy - laneW * 1.5;
       const Y_WB_INNER = cy - laneW * 0.5;
@@ -343,21 +331,22 @@
       ];
 
       const spawnLanes = [
-        { id: "W_S", light: "W", dir: "EB", axis: "h", x: -35, y: Y_EB_INNER, angle: 0, turns: false },
-        { id: "W_T", light: "W", dir: "EB", axis: "h", x: -35, y: Y_EB_OUTER, angle: 0, turns: true, turnTrigger: X_SB_OUTER, targetAngle: Math.PI / 2, snapX: X_SB_OUTER, snapY: null, targetLane: "N_T" },
-        { id: "E_S", light: "E", dir: "WB", axis: "h", x: canvas.width + 35, y: Y_WB_INNER, angle: Math.PI, turns: false },
-        { id: "E_T", light: "E", dir: "WB", axis: "h", x: canvas.width + 35, y: Y_WB_OUTER, angle: Math.PI, turns: true, turnTrigger: X_NB_OUTER, targetAngle: Math.PI * 1.5, snapX: X_NB_OUTER, snapY: null, targetLane: "S_T" },
-        { id: "N_S", light: "N", dir: "SB", axis: "v", x: X_SB_INNER, y: -35, angle: Math.PI / 2, turns: false },
-        { id: "N_T", light: "N", dir: "SB", axis: "v", x: X_SB_OUTER, y: -35, angle: Math.PI / 2, turns: true, turnTrigger: Y_WB_OUTER, targetAngle: Math.PI, snapX: null, snapY: Y_WB_OUTER, targetLane: "E_T" },
-        { id: "S_S", light: "S", dir: "NB", axis: "v", x: X_NB_INNER, y: canvas.height + 35, angle: -Math.PI / 2, turns: false },
-        { id: "S_T", light: "S", dir: "NB", axis: "v", x: X_NB_OUTER, y: canvas.height + 35, angle: -Math.PI / 2, turns: true, turnTrigger: Y_EB_OUTER, targetAngle: 0, snapX: null, snapY: Y_EB_OUTER, targetLane: "W_T" },
+        { id: "W_S", light: "W", dir: "EB", axis: "h", x: -35, y: Y_EB_INNER, angle: 0, turns: false, exitAngle: 0, exitLane: "W_S" },
+        { id: "W_T", light: "W", dir: "EB", axis: "h", x: -35, y: Y_EB_OUTER, angle: 0, turns: true, turnTrigger: X_SB_OUTER, targetAngle: Math.PI / 2, snapX: X_SB_OUTER, snapY: null, targetLane: "N_T", exitAngle: Math.PI / 2, exitLane: "N_T" },
+        { id: "E_S", light: "E", dir: "WB", axis: "h", x: canvas.width + 35, y: Y_WB_INNER, angle: Math.PI, turns: false, exitAngle: Math.PI, exitLane: "E_S" },
+        { id: "E_T", light: "E", dir: "WB", axis: "h", x: canvas.width + 35, y: Y_WB_OUTER, angle: Math.PI, turns: true, turnTrigger: X_NB_OUTER, targetAngle: Math.PI * 1.5, snapX: X_NB_OUTER, snapY: null, targetLane: "S_T", exitAngle: Math.PI * 1.5, exitLane: "S_T" },
+        { id: "N_S", light: "N", dir: "SB", axis: "v", x: X_SB_INNER, y: -35, angle: Math.PI / 2, turns: false, exitAngle: Math.PI / 2, exitLane: "N_S" },
+        { id: "N_T", light: "N", dir: "SB", axis: "v", x: X_SB_OUTER, y: -35, angle: Math.PI / 2, turns: true, turnTrigger: Y_WB_OUTER, targetAngle: Math.PI, snapX: null, snapY: Y_WB_OUTER, targetLane: "E_T", exitAngle: Math.PI, exitLane: "E_T" },
+        { id: "S_S", light: "S", dir: "NB", axis: "v", x: X_NB_INNER, y: canvas.height + 35, angle: -Math.PI / 2, turns: false, exitAngle: -Math.PI / 2, exitLane: "S_S" },
+        { id: "S_T", light: "S", dir: "NB", axis: "v", x: X_NB_OUTER, y: canvas.height + 35, angle: -Math.PI / 2, turns: true, turnTrigger: Y_EB_OUTER, targetAngle: 0, snapX: null, snapY: Y_EB_OUTER, targetLane: "W_T", exitAngle: 0, exitLane: "W_T" },
       ];
 
-      // 4. STAN GRY
       let currentLevelIndex = 0;
       let currentLevel = LEVELS[0];
       let vehicles = [];
       let pedestrians = [];
+      let tram = null;
+      let tramTimer = 0;
       let score = 0;
       let pedScore = 0;
       let crashes = 0;
@@ -371,7 +360,6 @@
       let crashFlash = 0;
       let won = false;
 
-      // 5. BUDOWA MENU POZIOMÓW
       LEVELS.forEach((lvl, idx) => {
         const card = document.createElement("button");
         card.type = "button";
@@ -388,8 +376,7 @@
 
       function syncLightButtons() {
         for (const btn of lightButtons) {
-          const code = btn.dataset.light;
-          btn.classList.toggle("green", lights[code].green);
+          btn.classList.toggle("green", lights[btn.dataset.light].green);
         }
       }
 
@@ -401,6 +388,8 @@
       function resetState() {
         vehicles = [];
         pedestrians = [];
+        tram = null;
+        tramTimer = 0;
         score = 0;
         pedScore = 0;
         crashes = 0;
@@ -435,35 +424,24 @@
         resetState();
       }
 
-      // 6. ZDARZENIA
-      lightButtons.forEach((btn) => {
-        btn.addEventListener("click", () => toggleLight(btn.dataset.light));
-      });
-
+      lightButtons.forEach((btn) => btn.addEventListener("click", () => toggleLight(btn.dataset.light)));
       btnAuto.addEventListener("click", () => {
         autoPhase = !autoPhase;
         autoTimer = 0;
         btnAuto.textContent = `Auto: ${autoPhase ? "ON" : "OFF"}`;
         btnAuto.classList.toggle("active", autoPhase);
       });
-
       btnPause.addEventListener("click", () => {
         paused = !paused;
         btnPause.textContent = paused ? "Wznów" : "Pauza";
         btnPause.classList.toggle("active", paused);
       });
-
       btnRestart.addEventListener("click", resetState);
-
       btnMenu.addEventListener("click", () => {
         gameScreen.style.display = "none";
         menuScreen.style.display = "block";
       });
-
-      btnNextLevel.addEventListener("click", () => {
-        const next = (currentLevelIndex + 1) % LEVELS.length;
-        startLevel(next);
-      });
+      btnNextLevel.addEventListener("click", () => startLevel((currentLevelIndex + 1) % LEVELS.length));
 
       window.addEventListener("keydown", (e) => {
         if (gameScreen.style.display !== "flex") return;
@@ -490,7 +468,6 @@
         }
       });
 
-      // 7. LOGIKA POJAZDÓW I PIESZYCH
       function pickVehicleType() {
         const r = Math.random();
         let acc = 0;
@@ -505,9 +482,8 @@
         const cfg = spawnLanes[Math.floor(Math.random() * spawnLanes.length)];
         const type = pickVehicleType();
         const minClear = type.w + 38;
-        if (vehicles.some((v) => v.lane === cfg.id && Math.hypot(v.x - cfg.x, v.y - cfg.y) < minClear)) {
-          return;
-        }
+        if (vehicles.some((v) => v.lane === cfg.id && Math.hypot(v.x - cfg.x, v.y - cfg.y) < minClear)) return;
+
         vehicles.push({
           kind: type.kind,
           light: cfg.light,
@@ -527,11 +503,30 @@
           snapX: cfg.snapX,
           snapY: cfg.snapY,
           targetLane: cfg.targetLane,
+          exitAngle: cfg.exitAngle,
+          exitLane: cfg.exitLane,
+          orbiting: false,
+          orbitAngle: 0,
+          orbitLeft: 0,
           turning: false,
           turned: false,
           braking: false,
           counted: false,
         });
+      }
+
+      function spawnTram() {
+        if (!currentLevel.hasTram || tram) return;
+        const fromLeft = Math.random() < 0.5;
+        tram = {
+          x: fromLeft ? -90 : canvas.width + 90,
+          y: cy,
+          dir: fromLeft ? 1 : -1,
+          speed: 2.35,
+          w: 118,
+          h: 22,
+          counted: false,
+        };
       }
 
       function spawnPedestrian() {
@@ -545,13 +540,23 @@
       }
 
       function shouldStopAtLight(v) {
-        if (v.turned || v.turning || lights[v.light].green) return false;
+        if (v.turned || v.turning || v.orbiting || lights[v.light].green) return false;
         const off = 18;
         if (v.dir === "EB") return v.x + v.w / 2 >= roadLeft - off - 8 && v.x + v.w / 2 <= roadLeft - off + 6;
         if (v.dir === "WB") return v.x - v.w / 2 <= roadRight + off + 8 && v.x - v.w / 2 >= roadRight + off - 6;
         if (v.dir === "SB") return v.y + v.w / 2 >= roadTop - off - 8 && v.y + v.w / 2 <= roadTop - off + 6;
         if (v.dir === "NB") return v.y - v.w / 2 <= roadBottom + off + 8 && v.y - v.w / 2 >= roadBottom + off - 6;
         return false;
+      }
+
+      function addScore(points) {
+        score += points;
+        scoreEl.textContent = String(score);
+        if (!won && score >= currentLevel.goal) {
+          won = true;
+          winText.textContent = `Ukończono: ${currentLevel.name}!`;
+          winBanner.style.display = "flex";
+        }
       }
 
       function update() {
@@ -585,6 +590,22 @@
           pedTimer = 0;
         }
 
+        if (currentLevel.hasTram) {
+          tramTimer += 1;
+          if (tramTimer >= 540) {
+            spawnTram();
+            tramTimer = 0;
+          }
+          if (tram) {
+            tram.x += tram.dir * tram.speed;
+            if (!tram.counted && (tram.x < -140 || tram.x > canvas.width + 140)) {
+              tram.counted = true;
+              addScore(2);
+            }
+            if (tram.x < -180 || tram.x > canvas.width + 180) tram = null;
+          }
+        }
+
         for (const p of pedestrians) {
           const safe =
             ((p.crossing === "top" || p.crossing === "bottom") && !lights.W.green && !lights.E.green) ||
@@ -612,7 +633,8 @@
         for (const v of vehicles) {
           v.braking = false;
           let stop = shouldStopAtLight(v);
-          if (!stop) {
+
+          if (!stop && !v.orbiting) {
             for (const other of vehicles) {
               if (other === v || other.lane !== v.lane) continue;
               const dx = other.x - v.x;
@@ -625,60 +647,99 @@
               }
             }
           }
+
           if (stop) {
             v.braking = true;
             continue;
           }
 
-          v.x += Math.cos(v.angle) * v.speed;
-          v.y += Math.sin(v.angle) * v.speed;
+          if (currentLevel.kind === "roundabout" && !v.orbiting && !v.turned) {
+            const distToCenter = Math.hypot(v.x - cx, v.y - cy);
+            if (distToCenter <= ROUNDABOUT_R + 14) {
+              v.orbiting = true;
+              v.orbitAngle = Math.atan2(v.y - cy, v.x - cx);
+              v.orbitLeft = v.turns ? Math.PI * 0.55 : Math.PI * 1.05;
+            }
+          }
 
-          if (v.turns && !v.turned) {
-            const trig =
-              (v.dir === "EB" && v.x >= v.turnTrigger) ||
-              (v.dir === "WB" && v.x <= v.turnTrigger) ||
-              (v.dir === "SB" && v.y >= v.turnTrigger) ||
-              (v.dir === "NB" && v.y <= v.turnTrigger);
-            if (trig || v.turning) {
-              v.turning = true;
-              v.angle += v.kind === "car" ? 0.14 : 0.11;
-              if (v.angle >= v.targetAngle) {
-                v.angle = v.targetAngle;
-                if (v.snapX !== null) v.x = v.snapX;
-                if (v.snapY !== null) v.y = v.snapY;
-                v.lane = v.targetLane;
-                v.turning = false;
-                v.turned = true;
+          if (v.orbiting) {
+            const step = (v.speed * 1.05) / ROUNDABOUT_R;
+            v.orbitAngle += step;
+            v.orbitLeft -= step;
+            v.x = cx + Math.cos(v.orbitAngle) * ROUNDABOUT_R;
+            v.y = cy + Math.sin(v.orbitAngle) * ROUNDABOUT_R;
+            v.angle = v.orbitAngle + Math.PI / 2;
+
+            if (v.orbitLeft <= 0) {
+              v.orbiting = false;
+              v.turned = true;
+              v.angle = v.exitAngle;
+              v.lane = v.exitLane;
+            }
+          } else {
+            v.x += Math.cos(v.angle) * v.speed;
+            v.y += Math.sin(v.angle) * v.speed;
+
+            if (currentLevel.kind !== "roundabout" && v.turns && !v.turned) {
+              const trig =
+                (v.dir === "EB" && v.x >= v.turnTrigger) ||
+                (v.dir === "WB" && v.x <= v.turnTrigger) ||
+                (v.dir === "SB" && v.y >= v.turnTrigger) ||
+                (v.dir === "NB" && v.y <= v.turnTrigger);
+              if (trig || v.turning) {
+                v.turning = true;
+                v.angle += v.kind === "car" ? 0.14 : 0.11;
+                if (v.angle >= v.targetAngle) {
+                  v.angle = v.targetAngle;
+                  if (v.snapX !== null) v.x = v.snapX;
+                  if (v.snapY !== null) v.y = v.snapY;
+                  v.lane = v.targetLane;
+                  v.turning = false;
+                  v.turned = true;
+                }
               }
             }
           }
 
           if (!v.counted) {
             const out =
-              (v.dir === "EB" && !v.turned && v.x > roadRight + 14) ||
-              (v.dir === "WB" && !v.turned && v.x < roadLeft - 14) ||
-              (v.dir === "SB" && !v.turned && v.y > roadBottom + 14) ||
-              (v.dir === "NB" && !v.turned && v.y < roadTop - 14) ||
-              (v.turned && (v.x < roadLeft - 14 || v.x > roadRight + 14 || v.y < roadTop - 14 || v.y > roadBottom + 14));
-            if (out) {
-              v.counted = true;
-              score += 1;
-              scoreEl.textContent = String(score);
-              if (!won && score >= currentLevel.goal) {
-                won = true;
-                winText.textContent = `Ukończono: ${currentLevel.name}!`;
-                winBanner.style.display = "flex";
+              v.x < -10 || v.x > canvas.width + 10 || v.y < -10 || v.y > canvas.height + 10;
+            if (out && (v.turned || currentLevel.kind !== "roundabout")) {
+              const exited =
+                (v.dir === "EB" && !v.turned && v.x > roadRight + 14) ||
+                (v.dir === "WB" && !v.turned && v.x < roadLeft - 14) ||
+                (v.dir === "SB" && !v.turned && v.y > roadBottom + 14) ||
+                (v.dir === "NB" && !v.turned && v.y < roadTop - 14) ||
+                (v.turned && (v.x < roadLeft - 14 || v.x > roadRight + 14 || v.y < roadTop - 14 || v.y > roadBottom + 14));
+              if (exited) {
+                v.counted = true;
+                addScore(1);
               }
             }
           }
         }
 
-        // Kolizje
+        if (tram) {
+          const hit = vehicles.some(
+            (v) =>
+              Math.abs(v.x - tram.x) < tram.w / 2 + v.h / 2 &&
+              Math.abs(v.y - tram.y) < tram.h / 2 + v.h / 2
+          );
+          if (hit) {
+            crashes += 1;
+            crashesEl.textContent = String(crashes);
+            crashFlash = 24;
+            vehicles = [];
+            tram = null;
+            return;
+          }
+        }
+
         for (let i = 0; i < vehicles.length; i++) {
           for (let j = i + 1; j < vehicles.length; j++) {
             const a = vehicles[i];
             const b = vehicles[j];
-            if (a.axis === b.axis && !a.turning && !b.turning) continue;
+            if (a.axis === b.axis && !a.turning && !b.turning && !a.orbiting && !b.orbiting) continue;
             const inBoxA = a.x > roadLeft - 4 && a.x < roadRight + 4 && a.y > roadTop - 4 && a.y < roadBottom + 4;
             const inBoxB = b.x > roadLeft - 4 && b.x < roadRight + 4 && b.y > roadTop - 4 && b.y < roadBottom + 4;
             if (inBoxA && inBoxB && Math.hypot(a.x - b.x, a.y - b.y) < (a.h + b.h) * 0.56) {
@@ -694,26 +755,22 @@
         vehicles = vehicles.filter((v) => v.x > -90 && v.x < canvas.width + 90 && v.y > -90 && v.y < canvas.height + 90);
       }
 
-      // 8. RYSOWANIE CZYSTEGO WEKTOROWEGO TŁA (bez aut z satelity)
       function drawMap() {
         ctx.fillStyle = crashFlash > 0 ? "#7f1d1d" : currentLevel.grassColor;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        // Chodniki
         ctx.fillStyle = "#94a3b8";
         ctx.fillRect(0, roadTop - sidewalkW, canvas.width, roadW + sidewalkW * 2);
         ctx.fillRect(roadLeft - sidewalkW, 0, roadW + sidewalkW * 2, canvas.height);
 
-        // Asfalt
         ctx.fillStyle = "#334155";
         ctx.fillRect(0, roadTop, canvas.width, roadW);
         ctx.fillRect(roadLeft, 0, roadW, canvas.height);
 
-        // Charakterystyka konkretnego poziomu
         if (currentLevel.kind === "roundabout") {
           ctx.fillStyle = "#1e293b";
           ctx.beginPath();
-          ctx.arc(cx, cy, 88, 0, Math.PI * 2);
+          ctx.arc(cx, cy, ROUNDABOUT_R + 28, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.fillStyle = "#22c55e";
@@ -728,7 +785,6 @@
           ctx.fillRect(roadLeft, roadTop, roadW, roadW);
         }
 
-        // Torowisko tramwajowe (poziomy 2 i 3)
         if (currentLevel.hasTram) {
           ctx.strokeStyle = "#94a3b8";
           ctx.lineWidth = 2;
@@ -740,7 +796,6 @@
           }
         }
 
-        // Pasy ruchu
         ctx.strokeStyle = "#facc15";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -765,7 +820,6 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Zebry
         ctx.fillStyle = "rgba(248,250,252,0.85)";
         for (let x = roadLeft + 4; x < roadRight - 4; x += 12) {
           ctx.fillRect(x, roadTop - 16, 7, 12);
@@ -776,7 +830,6 @@
           ctx.fillRect(roadRight + 4, y, 12, 7);
         }
 
-        // Proste bloki budynków w narożnikach (bez zdjęć satelitarnych)
         const blocks = [
           { x: 40, y: 36, w: 120, h: 72, c: "#cbd5e1" },
           { x: 690, y: 38, w: 125, h: 76, c: "#e2e8f0" },
@@ -798,6 +851,30 @@
           ctx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+
+      function drawTram() {
+        if (!tram) return;
+        ctx.save();
+        ctx.translate(tram.x, tram.y);
+        if (tram.dir < 0) ctx.scale(-1, 1);
+
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.fillRect(-tram.w / 2 + 3, -tram.h / 2 + 4, tram.w, tram.h);
+
+        ctx.fillStyle = "#dc2626";
+        ctx.beginPath();
+        ctx.roundRect(-tram.w / 2, -tram.h / 2, tram.w, tram.h, 5);
+        ctx.fill();
+
+        ctx.fillStyle = "#e2e8f0";
+        for (let wx = -tram.w / 2 + 10; wx < tram.w / 2 - 18; wx += 16) {
+          ctx.fillRect(wx, -tram.h / 2 + 4, 11, tram.h - 8);
+        }
+
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(tram.w / 2 - 5, -tram.h / 2 + 4, 5, tram.h - 8);
+        ctx.restore();
       }
 
       function drawVehicle(v) {
@@ -863,6 +940,7 @@
         if (gameScreen.style.display !== "flex") return;
         drawMap();
         drawPedestrians();
+        drawTram();
         for (const v of vehicles) drawVehicle(v);
         for (const code of ["N", "E", "S", "W"]) drawLight(lights[code]);
       }
