@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
     />
-    <title>Traffic Control PL — v0.8 (Multi-węzły i kolej)</title>
+    <title>Traffic Control PL — v0.9</title>
     <style>
       :root {
         --bg: #070d19;
@@ -37,19 +37,16 @@
         justify-content: center;
         padding: 10px;
       }
-      #menuScreen, #gameScreen {
-        width: min(980px, 100%);
-      }
+      #menuScreen, #gameScreen { width: min(1000px, 100%); }
       #menuScreen {
         background: rgba(15, 23, 42, 0.96);
         border: 1px solid var(--border);
         border-radius: 16px;
         padding: 20px;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
       }
       .level-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
         gap: 12px;
         margin-top: 14px;
       }
@@ -61,15 +58,12 @@
         color: var(--text);
         text-align: left;
         cursor: pointer;
-        transition: transform 0.12s, border-color 0.15s;
       }
-      .level-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+      .level-card:hover { border-color: var(--accent); }
       .tag {
         display: inline-block;
         font-size: 10px;
         font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
         padding: 2px 7px;
         border-radius: 999px;
         background: rgba(56, 189, 248, 0.18);
@@ -113,26 +107,20 @@
         border-radius: 12px;
         touch-action: manipulation;
         background: #1e293b;
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
       }
       .hud-lights {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
       }
-      .light-btn {
-        padding: 11px 6px;
+      .sig-btn {
+        padding: 9px 6px;
         border-radius: 10px;
         border: 2px solid var(--red);
         background: rgba(127, 29, 29, 0.45);
+        font-size: 12px;
       }
-      .light-btn.green {
-        border-color: var(--green);
-        background: rgba(20, 83, 45, 0.65);
-      }
-      .light-btn.yellow {
-        border-color: var(--yellow);
-        background: rgba(113, 63, 18, 0.72);
-      }
+      .sig-btn.green { border-color: var(--green); background: rgba(20, 83, 45, 0.65); }
+      .sig-btn.yellow { border-color: var(--yellow); background: rgba(113, 63, 18, 0.72); }
       #alertBar {
         display: none;
         background: rgba(127, 29, 29, 0.92);
@@ -145,9 +133,9 @@
   </head>
   <body>
     <section id="menuScreen">
-      <h1 style="margin:0">Traffic Control PL — v0.8</h1>
+      <h1 style="margin:0">Traffic Control PL — v0.9</h1>
       <p style="margin:6px 0 0;color:var(--muted);font-size:14px">
-        Bez ronda: podwójne skrzyżowania na jednej mapie, przejazdy kolejowe z rogatkami, tramwaje i nocne latarnie.
+        3-komorowe światła, osobne światła piesze i tramwajowe, osobne pasy ruchu, kolizyjni piesi i wraki blokujące pas.
       </p>
       <div id="levelGrid" class="level-grid"></div>
     </section>
@@ -171,11 +159,15 @@
 
       <div id="alertBar"></div>
       <canvas id="game" width="960" height="600"></canvas>
-      <div id="lightButtons" class="hud-lights"></div>
+      <div id="sigButtons" class="hud-lights"></div>
     </section>
 
     <script>
-      const SPRITE_URLS = {};
+      const LANE_W = 24;
+      const HORIZ_Y = 310;
+      const TRAM_Y = HORIZ_Y - 56; // osobny pas tramwajowy powyżej jezdni aut
+      const ROAD_TOP = HORIZ_Y - 38;
+      const ROAD_BOTTOM = HORIZ_Y + 46;
 
       const LEVELS = [
         {
@@ -183,114 +175,71 @@
           tag: "Poziom 1 • Krzyż",
           name: "Wrzeszcz — Grunwaldzka",
           city: "Gdańsk",
-          desc: "Klasyczny węzeł 2+2, priorytet pieszych i sygnalizatory na wysięgnikach.",
+          desc: "Osobne światła dla aut i pieszych, 3 komory, wraki blokujące pas.",
           goal: 18,
-          spawnEvery: 52,
+          spawnEvery: 54,
           grass: "#2f5222",
           hasTram: false,
           hasRail: false,
-          nodes: [{ id: "A", x: 480, y: 300 }],
-          horizY: 300,
+          nodes: [{ id: "A", x: 480, y: HORIZ_Y }],
           railX: null,
-          lights: [
-            { id: "A_N", node: "A", label: "A-N", state: "red", timer: 0, x: 416, y: 214, armDx: 30, armDy: 0 },
-            { id: "A_S", node: "A", label: "A-S", state: "red", timer: 0, x: 514, y: 364, armDx: -30, armDy: 0 },
-            { id: "A_E", node: "A", label: "A-E", state: "green", timer: 0, x: 544, y: 244, armDx: 0, armDy: 30 },
-            { id: "A_W", node: "A", label: "A-W", state: "green", timer: 0, x: 394, y: 334, armDx: 0, armDy: -30 },
+          signals: [
+            { id: "A_EW", type: "car", node: "A", label: "A Auta EW", state: "green", timer: 0, x: 385, y: ROAD_TOP - 28 },
+            { id: "A_NS", type: "car", node: "A", label: "A Auta NS", state: "red", timer: 0, x: 550, y: ROAD_TOP - 28 },
+            { id: "A_PED", type: "ped", node: "A", label: "A Piesi", state: "red", timer: 0, x: 470, y: ROAD_BOTTOM + 12 },
           ],
-          lamps: [
-            { x: 380, y: 205 }, { x: 580, y: 205 }, { x: 380, y: 395 }, { x: 580, y: 395 },
-            { x: 210, y: 212 }, { x: 750, y: 388 },
-          ],
+          lamps: [{ x: 350, y: 210 }, { x: 610, y: 210 }, { x: 350, y: 410 }, { x: 610, y: 410 }],
         },
         {
-          id: "twin",
-          tag: "Poziom 2 • 2x Węzeł",
-          name: "Jerozolimskie / Towarowa",
+          id: "twin_tram",
+          tag: "Poziom 2 • 2x Węzeł + Tram",
+          name: "Jerozolimskie / Tramwaj",
           city: "Warszawa",
-          desc: "Dwa skrzyżowania na jednej mapie połączone łącznikiem. Pilnuj drożności A → B!",
+          desc: "Dwa węzły + osobny tor tramwajowy z własnym sygnalizatorem.",
           goal: 28,
-          spawnEvery: 44,
+          spawnEvery: 46,
           grass: "#274724",
-          hasTram: false,
+          hasTram: true,
           hasRail: false,
-          nodes: [
-            { id: "A", x: 300, y: 300 },
-            { id: "B", x: 660, y: 300 },
-          ],
-          horizY: 300,
+          nodes: [{ id: "A", x: 300, y: HORIZ_Y }, { id: "B", x: 660, y: HORIZ_Y }],
           railX: null,
-          lights: [
-            { id: "A_N", node: "A", label: "A-N", state: "red", timer: 0, x: 236, y: 214, armDx: 28, armDy: 0 },
-            { id: "A_S", node: "A", label: "A-S", state: "red", timer: 0, x: 334, y: 364, armDx: -28, armDy: 0 },
-            { id: "A_EW", node: "A", label: "A-EW", state: "green", timer: 0, x: 364, y: 244, armDx: 0, armDy: 28 },
-            { id: "B_N", node: "B", label: "B-N", state: "red", timer: 0, x: 596, y: 214, armDx: 28, armDy: 0 },
-            { id: "B_S", node: "B", label: "B-S", state: "red", timer: 0, x: 694, y: 364, armDx: -28, armDy: 0 },
-            { id: "B_EW", node: "B", label: "B-EW", state: "green", timer: 0, x: 724, y: 244, armDx: 0, armDy: 28 },
+          signals: [
+            { id: "A_EW", type: "car", node: "A", label: "A EW", state: "green", timer: 0, x: 205, y: ROAD_TOP - 28 },
+            { id: "A_NS", type: "car", node: "A", label: "A NS", state: "red", timer: 0, x: 370, y: ROAD_TOP - 28 },
+            { id: "A_PED", type: "ped", node: "A", label: "A Piesi", state: "red", timer: 0, x: 290, y: ROAD_BOTTOM + 12 },
+            { id: "B_EW", type: "car", node: "B", label: "B EW", state: "green", timer: 0, x: 565, y: ROAD_TOP - 28 },
+            { id: "B_NS", type: "car", node: "B", label: "B NS", state: "red", timer: 0, x: 730, y: ROAD_TOP - 28 },
+            { id: "TRAM", type: "tram", node: "A", label: "Tramwaj", state: "green", timer: 0, x: 470, y: TRAM_Y - 26 },
           ],
-          lamps: [
-            { x: 205, y: 208 }, { x: 480, y: 208 }, { x: 755, y: 208 },
-            { x: 205, y: 392 }, { x: 480, y: 392 }, { x: 755, y: 392 },
-          ],
+          lamps: [{ x: 180, y: 200 }, { x: 480, y: 200 }, { x: 780, y: 200 }, { x: 180, y: 420 }, { x: 780, y: 420 }],
         },
         {
-          id: "rail",
-          tag: "Poziom 3 • Kolej",
-          name: "Widzew — Przejazd SBL",
+          id: "rail_tram",
+          tag: "Poziom 3 • Kolej + Tram",
+          name: "Widzew — SBL i Tramwaj",
           city: "Łódź",
-          desc: "Arteria przecięta linią kolejową. Gdy miga przejazd, nie wpuszczaj aut na tory!",
-          goal: 32,
+          desc: "Przejazd kolejowy z rogatkami, tramwaj na osobnym pasie i kolizjni piesi.",
+          goal: 34,
           spawnEvery: 42,
           grass: "#2b4628",
-          hasTram: false,
-          hasRail: true,
-          nodes: [{ id: "A", x: 330, y: 300 }],
-          horizY: 300,
-          railX: 690,
-          lights: [
-            { id: "A_N", node: "A", label: "A-N", state: "red", timer: 0, x: 266, y: 214, armDx: 28, armDy: 0 },
-            { id: "A_S", node: "A", label: "A-S", state: "red", timer: 0, x: 364, y: 364, armDx: -28, armDy: 0 },
-            { id: "A_EW", node: "A", label: "A-EW", state: "green", timer: 0, x: 394, y: 244, armDx: 0, armDy: 28 },
-          ],
-          lamps: [
-            { x: 230, y: 205 }, { x: 430, y: 205 }, { x: 625, y: 215 }, { x: 755, y: 215 },
-            { x: 230, y: 395 }, { x: 625, y: 385 }, { x: 755, y: 385 },
-          ],
-        },
-        {
-          id: "mega",
-          tag: "Poziom 4 • 2x + Kolej + Tram",
-          name: "Hubska — Węzeł Zbiorczy",
-          city: "Wrocław",
-          desc: "Dwa węzły, tramwaj na łączniku i przejazd kolejowy po prawej. Najtrudniejszy test.",
-          goal: 40,
-          spawnEvery: 37,
-          grass: "#223b26",
           hasTram: true,
           hasRail: true,
-          nodes: [
-            { id: "A", x: 240, y: 300 },
-            { id: "B", x: 540, y: 300 },
+          nodes: [{ id: "A", x: 340, y: HORIZ_Y }],
+          railX: 700,
+          signals: [
+            { id: "A_EW", type: "car", node: "A", label: "A EW", state: "green", timer: 0, x: 245, y: ROAD_TOP - 28 },
+            { id: "A_NS", type: "car", node: "A", label: "A NS", state: "red", timer: 0, x: 410, y: ROAD_TOP - 28 },
+            { id: "A_PED", type: "ped", node: "A", label: "A Piesi", state: "red", timer: 0, x: 330, y: ROAD_BOTTOM + 12 },
+            { id: "TRAM", type: "tram", node: "A", label: "Tramwaj", state: "green", timer: 0, x: 520, y: TRAM_Y - 26 },
           ],
-          horizY: 300,
-          railX: 810,
-          lights: [
-            { id: "A_N", node: "A", label: "A-N", state: "red", timer: 0, x: 176, y: 214, armDx: 26, armDy: 0 },
-            { id: "A_EW", node: "A", label: "A-EW", state: "green", timer: 0, x: 304, y: 244, armDx: 0, armDy: 26 },
-            { id: "B_N", node: "B", label: "B-N", state: "red", timer: 0, x: 476, y: 214, armDx: 26, armDy: 0 },
-            { id: "B_EW", node: "B", label: "B-EW", state: "green", timer: 0, x: 604, y: 244, armDx: 0, armDy: 26 },
-          ],
-          lamps: [
-            { x: 150, y: 206 }, { x: 390, y: 206 }, { x: 660, y: 206 }, { x: 875, y: 206 },
-            { x: 150, y: 394 }, { x: 390, y: 394 }, { x: 660, y: 394 }, { x: 875, y: 394 },
-          ],
+          lamps: [{ x: 210, y: 200 }, { x: 540, y: 200 }, { x: 780, y: 200 }, { x: 210, y: 420 }, { x: 780, y: 420 }],
         },
       ];
 
       const menuScreen = document.getElementById("menuScreen");
       const levelGrid = document.getElementById("levelGrid");
       const gameScreen = document.getElementById("gameScreen");
-      const lightButtonsBox = document.getElementById("lightButtons");
+      const sigButtonsBox = document.getElementById("sigButtons");
       const canvas = document.getElementById("game");
       const ctx = canvas.getContext("2d");
 
@@ -302,32 +251,18 @@
       const statusWarnEl = document.getElementById("statusWarn");
       const alertBar = document.getElementById("alertBar");
 
-      const laneW = 24;
-      const roadW = laneW * 4;
       const colors = ["#38bdf8", "#f59e0b", "#ef4444", "#a855f7", "#10b981", "#e2e8f0"];
-
-      const asphaltPattern = (() => {
-        const p = document.createElement("canvas");
-        p.width = 96; p.height = 96;
-        const pctx = p.getContext("2d");
-        pctx.fillStyle = "#263041";
-        pctx.fillRect(0, 0, 96, 96);
-        for (let i = 0; i < 400; i++) {
-          pctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.08)";
-          pctx.fillRect((i * 37) % 96, (i * 73) % 96, 2, 2);
-        }
-        return ctx.createPattern(p, "repeat");
-      })();
+      const WRECK_DURATION = 320;
 
       let level = LEVELS[0];
-      let lights = [];
+      let signals = [];
       let vehicles = [];
       let pedestrians = [];
-      let tram = null;
-      let tramCooldown = 480;
+      let trams = [];
+      let tramTimer = 260;
       let train = null;
-      let railState = "open"; // "open" | "warning" | "closed"
-      let railTimer = 500;
+      let railState = "open"; // open | warning | closed
+      let railTimer = 460;
       let score = 0, pedScore = 0, crashes = 0;
       let spawnTimer = 0, pedTimer = 0, alertTimer = 0, tick = 0;
       let paused = false, nightMode = false;
@@ -338,43 +273,56 @@
         alertTimer = 150;
       }
 
-      function buildLightControls() {
-        lightButtonsBox.innerHTML = "";
-        lights.forEach((l, i) => {
+      function getSignal(id) {
+        return signals.find((s) => s.id === id);
+      }
+
+      function buildSignalButtons() {
+        sigButtonsBox.innerHTML = "";
+        signals.forEach((s, i) => {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = `light-btn ${l.state}`;
+          btn.className = `sig-btn ${s.state}`;
           btn.dataset.idx = String(i);
-          btn.textContent = `${l.label} [${i + 1}]`;
-          btn.addEventListener("click", () => toggleLight(i));
-          lightButtonsBox.appendChild(btn);
+          btn.textContent = `${s.label} [${i + 1}]`;
+          btn.addEventListener("click", () => cycleSignal(i));
+          sigButtonsBox.appendChild(btn);
         });
       }
 
-      function syncLightControls() {
-        const btns = lightButtonsBox.querySelectorAll(".light-btn");
+      function syncSignalButtons() {
+        const btns = sigButtonsBox.querySelectorAll(".sig-btn");
         btns.forEach((btn, i) => {
           btn.classList.remove("green", "yellow");
-          if (lights[i].state === "green") btn.classList.add("green");
-          if (lights[i].state === "yellow") btn.classList.add("yellow");
+          if (signals[i].state === "green") btn.classList.add("green");
+          if (signals[i].state === "yellow") btn.classList.add("yellow");
         });
       }
 
-      function toggleLight(i) {
-        const l = lights[i];
-        if (!l) return;
-        if (l.state === "green") { l.state = "yellow"; l.timer = 45; }
-        else if (l.state === "yellow") { l.state = "red"; l.timer = 0; }
-        else { l.state = "green"; l.timer = 0; }
-        syncLightControls();
+      function cycleSignal(i) {
+        const s = signals[i];
+        if (!s) return;
+        if (s.type === "ped") {
+          s.state = s.state === "green" ? "red" : "green";
+        } else if (s.state === "green") {
+          s.state = "yellow";
+          s.timer = 48;
+        } else if (s.state === "yellow") {
+          s.state = "red";
+          s.timer = 0;
+        } else {
+          s.state = "green";
+          s.timer = 0;
+        }
+        syncSignalButtons();
       }
 
       function resetLevel() {
-        lights = level.lights.map((l) => ({ ...l }));
+        signals = level.signals.map((s) => ({ ...s }));
         vehicles = [];
         pedestrians = [];
-        tram = null;
-        tramCooldown = 460;
+        trams = [];
+        tramTimer = 220;
         train = null;
         railState = "open";
         railTimer = 460;
@@ -388,7 +336,7 @@
         goalEl.textContent = String(level.goal);
         pedScoreEl.textContent = "0";
         crashesEl.textContent = "0";
-        buildLightControls();
+        buildSignalButtons();
       }
 
       function startLevel(idx) {
@@ -426,84 +374,91 @@
       window.addEventListener("keydown", (e) => {
         if (gameScreen.style.display !== "flex") return;
         const idx = Number(e.key) - 1;
-        if (idx >= 0 && idx < lights.length) toggleLight(idx);
+        if (idx >= 0 && idx < signals.length) cycleSignal(idx);
       });
 
       canvas.addEventListener("pointerdown", (e) => {
         const r = canvas.getBoundingClientRect();
         const mx = (e.clientX - r.left) * (canvas.width / r.width);
         const my = (e.clientY - r.top) * (canvas.height / r.height);
-        for (let i = 0; i < lights.length; i++) {
-          const l = lights[i];
-          if (mx >= l.x - 16 && mx <= l.x + 42 && my >= l.y - 16 && my <= l.y + 42) {
-            toggleLight(i);
+        for (let i = 0; i < signals.length; i++) {
+          const s = signals[i];
+          if (mx >= s.x - 10 && mx <= s.x + 36 && my >= s.y - 10 && my <= s.y + 58) {
+            cycleSignal(i);
             return;
           }
         }
       });
 
       function spawnVehicle() {
-        const fromLeft = Math.random() < 0.62;
-        const mainNode = level.nodes[Math.floor(Math.random() * level.nodes.length)];
-        const isVertical = Math.random() < 0.34;
-        const heavy = Math.random() < 0.24;
-
-        if (isVertical) {
+        const node = level.nodes[Math.floor(Math.random() * level.nodes.length)];
+        const vertical = Math.random() < 0.35;
+        const heavy = Math.random() < 0.22;
+        if (vertical) {
           const fromTop = Math.random() < 0.5;
           vehicles.push({
             axis: "v",
             dir: fromTop ? "SB" : "NB",
-            nodeId: mainNode.id,
-            x: mainNode.x + (fromTop ? -laneW * 0.6 : laneW * 0.6),
+            nodeId: node.id,
+            x: node.x + (fromTop ? -LANE_W * 0.7 : LANE_W * 0.7),
             y: fromTop ? -25 : canvas.height + 25,
             angle: fromTop ? Math.PI / 2 : -Math.PI / 2,
-            speed: heavy ? 1.55 : 1.95,
-            w: heavy ? 50 : 32,
+            speed: heavy ? 1.5 : 1.9,
+            w: heavy ? 48 : 32,
             h: 17,
             color: heavy ? "#eab308" : colors[Math.floor(Math.random() * colors.length)],
+            wrecked: false,
+            wreckTimer: 0,
             counted: false,
           });
         } else {
+          const fromLeft = Math.random() < 0.55;
           vehicles.push({
             axis: "h",
             dir: fromLeft ? "EB" : "WB",
-            nodeId: mainNode.id,
+            nodeId: node.id,
             x: fromLeft ? -25 : canvas.width + 25,
-            y: level.horizY + (fromLeft ? laneW * 0.65 : -laneW * 0.65),
+            y: HORIZ_Y + (fromLeft ? LANE_W * 0.9 : -LANE_W * 0.1),
             angle: fromLeft ? 0 : Math.PI,
-            speed: heavy ? 1.6 : 2.05,
-            w: heavy ? 52 : 32,
+            speed: heavy ? 1.55 : 2.0,
+            w: heavy ? 50 : 32,
             h: 17,
             color: heavy ? "#eab308" : colors[Math.floor(Math.random() * colors.length)],
+            wrecked: false,
+            wreckTimer: 0,
             counted: false,
           });
         }
       }
 
       function spawnPedestrian() {
-        if (pedestrians.length >= 12) return;
-        const n = level.nodes[Math.floor(Math.random() * level.nodes.length)];
-        const up = Math.random() < 0.5;
+        if (pedestrians.length >= 10) return;
+        const node = level.nodes[Math.floor(Math.random() * level.nodes.length)];
+        const fromLeft = Math.random() < 0.5;
         pedestrians.push({
-          x: n.x + (up ? -roadW / 2 - 14 : roadW / 2 + 14),
-          y: up ? level.horizY - roadW / 2 - 16 : level.horizY + roadW / 2 + 16,
-          vx: 0,
-          vy: up ? 0.62 : -0.62,
+          nodeId: node.id,
+          x: fromLeft ? node.x - 56 : node.x + 56,
+          y: ROAD_BOTTOM + 6,
+          vx: fromLeft ? 0.55 : -0.55,
+          vy: 0,
+          wrecked: false,
+          wreckTimer: 0,
           done: false,
         });
       }
 
-      function isHorizontalGreenNear(x) {
-        const nearest = level.nodes.reduce((best, n) =>
-          Math.abs(n.x - x) < Math.abs(best.x - x) ? n : best
-        );
-        const ew = lights.find((l) => l.node === nearest.id && l.label.endsWith("EW"));
-        return ew ? ew.state === "green" : true;
-      }
-
-      function isVerticalGreen(nodeId) {
-        const n = lights.find((l) => l.node === nodeId && l.label.endsWith("N"));
-        return n ? n.state === "green" : false;
+      function spawnTram() {
+        if (!level.hasTram || trams.length > 0) return;
+        const fromLeft = Math.random() < 0.5;
+        trams.push({
+          x: fromLeft ? -110 : canvas.width + 110,
+          y: TRAM_Y,
+          dir: fromLeft ? 1 : -1,
+          speed: 2.2,
+          wrecked: false,
+          wreckTimer: 0,
+          counted: false,
+        });
       }
 
       function updateRail() {
@@ -512,12 +467,12 @@
         if (railState === "open" && railTimer <= 0) {
           railState = "warning";
           railTimer = 140;
-          statusWarnEl.textContent = "PRZEJAZD KOLEJOWY: ROGATKI!";
+          statusWarnEl.textContent = "PRZEJAZD KOLEJOWY: ROGATKI";
         } else if (railState === "warning" && railTimer <= 0) {
           railState = "closed";
-          railTimer = 260;
+          railTimer = 250;
           const dir = Math.random() < 0.5 ? 1 : -1;
-          train = { x: level.railX, y: dir > 0 ? -150 : canvas.height + 150, dir, speed: 5.4, len: 210 };
+          train = { x: level.railX, y: dir > 0 ? -160 : canvas.height + 160, dir, speed: 5.2, len: 210 };
         } else if (railState === "closed") {
           if (train) {
             train.y += train.dir * train.speed;
@@ -525,10 +480,16 @@
           }
           if (!train && railTimer <= 0) {
             railState = "open";
-            railTimer = 520;
+            railTimer = 540;
             statusWarnEl.textContent = "";
           }
         }
+      }
+
+      function registerWreck(msg) {
+        crashes += 1;
+        crashesEl.textContent = String(crashes);
+        showAlert(msg);
       }
 
       function update() {
@@ -536,60 +497,96 @@
         tick += 1;
         if (alertTimer > 0 && --alertTimer === 0) alertBar.style.display = "none";
 
-        for (const l of lights) {
-          if (l.state === "yellow" && --l.timer <= 0) { l.state = "red"; syncLightControls(); }
+        for (const s of signals) {
+          if (s.state === "yellow" && --s.timer <= 0) {
+            s.state = "red";
+            syncSignalButtons();
+          }
         }
 
         if (++spawnTimer >= level.spawnEvery) { spawnVehicle(); spawnTimer = 0; }
-        if (++pedTimer >= 80) { spawnPedestrian(); pedTimer = 0; }
+        if (++pedTimer >= 95) { spawnPedestrian(); pedTimer = 0; }
 
         updateRail();
 
-        if (level.hasTram && !tram && --tramCooldown <= 0) {
-          const fromLeft = Math.random() < 0.5;
-          tram = { x: fromLeft ? -110 : canvas.width + 110, dir: fromLeft ? 1 : -1, speed: 2.35, counted: false };
-          tramCooldown = 720;
-        }
-        if (tram) {
-          tram.x += tram.dir * tram.speed;
-          if (!tram.counted && (tram.x < -140 || tram.x > canvas.width + 140)) {
-            tram.counted = true; score += 2; scoreEl.textContent = String(score);
-          }
-          if (tram.x < -200 || tram.x > canvas.width + 200) tram = null;
+        if (level.hasTram && --tramTimer <= 0) {
+          spawnTram();
+          tramTimer = 640;
         }
 
-        // Piesi idą równolegle do ruchu E-W (kiedy E-W ma zielone)
+        // Tramwaje (własny pas, własny sygnał)
+        const tramSig = getSignal("TRAM");
+        for (const t of trams) {
+          if (t.wrecked) {
+            t.wreckTimer -= 1;
+            continue;
+          }
+          const stopAtSig = tramSig && tramSig.state !== "green" && Math.abs(t.x - 450) < 30;
+          if (!stopAtSig) t.x += t.dir * t.speed;
+          if (!t.counted && (t.x < -140 || t.x > canvas.width + 140)) {
+            t.counted = true;
+            score += 2;
+            scoreEl.textContent = String(score);
+          }
+        }
+        trams = trams.filter((t) => (!t.wrecked || t.wreckTimer > 0) && t.x > -200 && t.x < canvas.width + 200);
+
+        // Piesi (osobne światła, kolizyjni)
         for (const p of pedestrians) {
-          const nearX = p.x;
-          const allowed = isHorizontalGreenNear(nearX);
-          const onRoad = p.y > level.horizY - roadW / 2 - 8 && p.y < level.horizY + roadW / 2 + 8;
-          if (allowed || onRoad) p.y += p.vy;
-          if (!p.done && (p.y < -15 || p.y > canvas.height + 15)) {
-            p.done = true; pedScore += 1; pedScoreEl.textContent = String(pedScore);
+          if (p.wrecked) {
+            p.wreckTimer -= 1;
+            continue;
+          }
+          const pedSig = getSignal(`${p.nodeId}_PED`);
+          const canWalk = pedSig ? pedSig.state === "green" : false;
+          const node = level.nodes.find((n) => n.id === p.nodeId);
+          const onCross = node && Math.abs(p.x - node.x) < 42;
+          if (canWalk || onCross) p.x += p.vx;
+          if (!p.done && node && Math.abs(p.x - node.x) > 64) {
+            p.done = true;
+            pedScore += 1;
+            pedScoreEl.textContent = String(pedScore);
           }
         }
-        pedestrians = pedestrians.filter((p) => p.y > -40 && p.y < canvas.height + 40);
+        pedestrians = pedestrians.filter((p) => !p.wrecked || p.wreckTimer > 0);
 
+        // Pojazdy: zatrzymują się na czerwonym/żółtym, przed rogatkami i przed każdym obiektem (w tym wrakiem!)
         for (const v of vehicles) {
-          let stop = false;
-
-          if (v.axis === "v") {
-            const node = level.nodes.find((n) => n.id === v.nodeId);
-            const dist = Math.abs(v.y - (level.horizY - roadW / 2 - 18));
-            if (!isVerticalGreen(v.nodeId) && v.dir === "SB" && v.y < level.horizY - roadW / 2 && dist < 16) stop = true;
-            const distNB = Math.abs(v.y - (level.horizY + roadW / 2 + 18));
-            if (!isVerticalGreen(v.nodeId) && v.dir === "NB" && v.y > level.horizY + roadW / 2 && distNB < 16) stop = true;
-            if (node && Math.abs(v.y - node.y) > roadW) stop = stop;
-          } else if (level.hasRail && railState !== "open") {
-            const gap = level.railX - v.x;
-            if (v.dir === "EB" && gap > 36 && gap < 68) stop = true;
+          if (v.wrecked) {
+            v.wreckTimer -= 1;
+            continue;
           }
 
+          let stop = false;
+          const node = level.nodes.find((n) => n.id === v.nodeId);
+
+          if (v.axis === "h") {
+            const ewSig = getSignal(`${v.nodeId}_EW`);
+            if (ewSig && ewSig.state !== "green" && node) {
+              const dist = v.dir === "EB" ? (node.x - 52) - (v.x + v.w / 2) : (v.x - v.w / 2) - (node.x + 52);
+              if (dist > 0 && dist < 18) stop = true;
+            }
+            if (level.hasRail && railState !== "open" && v.dir === "EB") {
+              const rDist = (level.railX - 30) - (v.x + v.w / 2);
+              if (rDist > 0 && rDist < 24) stop = true;
+            }
+          } else {
+            const nsSig = getSignal(`${v.nodeId}_NS`);
+            if (nsSig && nsSig.state !== "green" && node) {
+              const dist = v.dir === "SB" ? (ROAD_TOP - 8) - (v.y + v.w / 2) : (v.y - v.w / 2) - (ROAD_BOTTOM + 8);
+              if (dist > 0 && dist < 18) stop = true;
+            }
+          }
+
+          // Wykrywanie pojazdu lub wraku przed maską
           if (!stop) {
             for (const o of vehicles) {
               if (o === v || o.axis !== v.axis || o.dir !== v.dir) continue;
-              const d = v.axis === "h" ? (o.x - v.x) * (v.dir === "EB" ? 1 : -1) : (o.y - v.y) * (v.dir === "SB" ? 1 : -1);
-              if (d > 0 && d < 56) { stop = true; break; }
+              const gap = v.axis === "h" ? (o.x - v.x) * (v.dir === "EB" ? 1 : -1) : (o.y - v.y) * (v.dir === "SB" ? 1 : -1);
+              if (gap > 0 && gap < (v.w + o.w) * 0.55 + 16) {
+                stop = true;
+                break;
+              }
             }
           }
 
@@ -598,65 +595,79 @@
             v.y += Math.sin(v.angle) * v.speed;
           }
 
-          if (!v.counted && (v.x < -15 || v.x > canvas.width + 15 || v.y < -15 || v.y > canvas.height + 15)) {
-            v.counted = true; score += 1; scoreEl.textContent = String(score);
+          if (!v.counted && (v.x < -20 || v.x > canvas.width + 20 || v.y < -20 || v.y > canvas.height + 20)) {
+            v.counted = true;
+            score += 1;
+            scoreEl.textContent = String(score);
           }
         }
 
-        // Kolizje z pociągiem
-        if (train) {
-          for (let i = vehicles.length - 1; i >= 0; i--) {
-            const v = vehicles[i];
-            if (Math.abs(v.x - train.x) < 34 && Math.abs(v.y - train.y) < train.len * 0.45) {
-              vehicles.splice(i, 1);
-              crashes += 1; crashesEl.textContent = String(crashes);
-              showAlert("Zderzenie z pociągiem na przejeździe! Zatrzymuj auta przed rogatkami.");
-            }
-          }
-        }
-
-        // Kolizje pojazdów na węzłach
+        // Kolizje auto–auto (tylko zderzone auta stają się wrakami)
         for (let i = 0; i < vehicles.length; i++) {
           for (let j = i + 1; j < vehicles.length; j++) {
             const a = vehicles[i], b = vehicles[j];
+            if (a.wrecked && b.wrecked) continue;
             if (a.axis === b.axis) continue;
-            if (Math.hypot(a.x - b.x, a.y - b.y) < 18) {
-              crashes += 1; crashesEl.textContent = String(crashes);
-              vehicles.splice(j, 1); vehicles.splice(i, 1);
-              showAlert("Kolizja na skrzyżowaniu!");
-              return;
+            if (Math.hypot(a.x - b.x, a.y - b.y) < 20) {
+              a.wrecked = true; a.wreckTimer = WRECK_DURATION;
+              b.wrecked = true; b.wreckTimer = WRECK_DURATION;
+              registerWreck("Kolizja aut — wraki blokują pas do czasu uprzątnięcia.");
             }
           }
         }
 
-        vehicles = vehicles.filter((v) => v.x > -100 && v.x < canvas.width + 100 && v.y > -100 && v.y < canvas.height + 100);
+        // Kolizje auto–pieszy
+        for (const v of vehicles) {
+          if (v.wrecked) continue;
+          for (const p of pedestrians) {
+            if (p.wrecked) continue;
+            if (Math.hypot(v.x - p.x, v.y - p.y) < 16) {
+              p.wrecked = true; p.wreckTimer = WRECK_DURATION;
+              v.wrecked = true; v.wreckTimer = WRECK_DURATION;
+              registerWreck("Potrącenie pieszego! Zatrzymuj auta i pilnuj świateł pieszych.");
+            }
+          }
+        }
+
+        // Kolizje pociąg–auto
+        if (train) {
+          for (const v of vehicles) {
+            if (v.wrecked) continue;
+            if (Math.abs(v.x - train.x) < 32 && Math.abs(v.y - train.y) < train.len * 0.48) {
+              v.wrecked = true; v.wreckTimer = WRECK_DURATION;
+              registerWreck("Zderzenie z pociągiem! Wrak blokuje torowisko/jezdnię.");
+            }
+          }
+        }
+
+        vehicles = vehicles.filter((v) => (!v.wrecked || v.wreckTimer > 0) && v.x > -100 && v.x < canvas.width + 100 && v.y > -100 && v.y < canvas.height + 100);
       }
 
       function drawMap() {
         ctx.fillStyle = level.grass;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        // Chodniki i jezdnia główna E-W
-        ctx.fillStyle = "#64748b";
-        ctx.fillRect(0, level.horizY - roadW / 2 - 14, canvas.width, roadW + 28);
-        ctx.fillStyle = asphaltPattern || "#263041";
-        ctx.fillRect(0, level.horizY - roadW / 2, canvas.width, roadW);
-
-        // Węzły pionowe
-        for (const n of level.nodes) {
-          ctx.fillStyle = "#64748b";
-          ctx.fillRect(n.x - roadW / 2 - 14, 0, roadW + 28, canvas.height);
-          ctx.fillStyle = asphaltPattern || "#263041";
-          ctx.fillRect(n.x - roadW / 2, 0, roadW, canvas.height);
-        }
-
-        // Torowisko tramwajowe
+        // Osobny pas tramwajowy
         if (level.hasTram) {
+          ctx.fillStyle = "#334155";
+          ctx.fillRect(0, TRAM_Y - 16, canvas.width, 32);
           ctx.strokeStyle = "#cbd5e1";
           ctx.lineWidth = 2;
           for (const d of [-6, 6]) {
-            ctx.beginPath(); ctx.moveTo(0, level.horizY + d); ctx.lineTo(canvas.width, level.horizY + d); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, TRAM_Y + d); ctx.lineTo(canvas.width, TRAM_Y + d); ctx.stroke();
           }
+        }
+
+        // Jezdnia główna aut
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(0, ROAD_TOP - 10, canvas.width, (ROAD_BOTTOM - ROAD_TOP) + 20);
+        ctx.fillStyle = "#263041";
+        ctx.fillRect(0, ROAD_TOP, canvas.width, ROAD_BOTTOM - ROAD_TOP);
+
+        // Węzły pionowe
+        for (const n of level.nodes) {
+          ctx.fillStyle = "#263041";
+          ctx.fillRect(n.x - 42, 0, 84, canvas.height);
         }
 
         // Linia kolejowa + rogatki
@@ -667,58 +678,43 @@
           ctx.strokeStyle = "#e2e8f0";
           ctx.lineWidth = 3;
           ctx.beginPath(); ctx.moveTo(rx - 10, 0); ctx.lineTo(rx - 10, canvas.height); ctx.moveTo(rx + 10, 0); ctx.lineTo(rx + 10, canvas.height); ctx.stroke();
-
-          // Rogatki
           const closed = railState !== "open";
           ctx.strokeStyle = closed ? "#ef4444" : "#f8fafc";
           ctx.lineWidth = 5;
           ctx.beginPath();
-          ctx.moveTo(rx - 30, level.horizY - roadW / 2 - 8);
-          ctx.lineTo(rx + (closed ? 30 : 4), level.horizY - roadW / 2 - (closed ? 8 : 34));
+          ctx.moveTo(rx - 28, ROAD_TOP - 8);
+          ctx.lineTo(rx + (closed ? 28 : 4), ROAD_TOP - (closed ? 8 : 34));
           ctx.stroke();
-
-          if (closed && Math.floor(tick / 12) % 2 === 0) {
-            ctx.fillStyle = "#ef4444";
-            ctx.beginPath(); ctx.arc(rx, level.horizY - roadW / 2 - 26, 7, 0, Math.PI * 2); ctx.fill();
-          }
         }
 
-        // Oś jezdni
+        // Linia rozdzielająca kierunki aut
         ctx.strokeStyle = "#facc15";
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, level.horizY); ctx.lineTo(canvas.width, level.horizY);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, HORIZ_Y + 4); ctx.lineTo(canvas.width, HORIZ_Y + 4); ctx.stroke();
       }
 
-      function drawLamps() {
-        for (const lamp of level.lamps) {
-          if (nightMode) {
-            const g = ctx.createRadialGradient(lamp.x, lamp.y, 4, lamp.x, lamp.y, 95);
-            g.addColorStop(0, "rgba(254, 240, 138, 0.35)");
-            g.addColorStop(1, "rgba(254, 240, 138, 0)");
-            ctx.fillStyle = g;
-            ctx.beginPath(); ctx.arc(lamp.x, lamp.y, 95, 0, Math.PI * 2); ctx.fill();
-          }
-          ctx.fillStyle = "#0f172a";
-          ctx.beginPath(); ctx.arc(lamp.x, lamp.y, 5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = nightMode ? "#fef08a" : "#cbd5e1";
-          ctx.beginPath(); ctx.arc(lamp.x, lamp.y, 2.5, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-
-      function drawLights() {
-        for (const l of lights) {
-          ctx.strokeStyle = "#475569";
-          ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.moveTo(l.x + 10, l.y + 10); ctx.lineTo(l.x + 10 + l.armDx, l.y + 10 + l.armDy); ctx.stroke();
-
-          const col = l.state === "green" ? "#22c55e" : l.state === "yellow" ? "#eab308" : "#ef4444";
+      function drawSignals() {
+        for (const s of signals) {
           ctx.fillStyle = "#020617";
-          ctx.beginPath(); ctx.roundRect(l.x, l.y, 20, 20, 5); ctx.fill();
-          ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
-          ctx.fillStyle = col;
-          ctx.beginPath(); ctx.arc(l.x + 10, l.y + 10, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(s.x, s.y, 20, s.type === "ped" ? 32 : 48, 5); ctx.fill();
+          ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.5; ctx.stroke();
+
+          if (s.type === "ped") {
+            ctx.fillStyle = s.state === "red" ? "#ef4444" : "#450a0a";
+            ctx.beginPath(); ctx.arc(s.x + 10, s.y + 9, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = s.state === "green" ? "#22c55e" : "#052e16";
+            ctx.beginPath(); ctx.arc(s.x + 10, s.y + 23, 5, 0, Math.PI * 2); ctx.fill();
+          } else {
+            const bulbs = [
+              { y: s.y + 9, col: s.state === "red" ? "#ef4444" : "#450a0a" },
+              { y: s.y + 24, col: s.state === "yellow" ? "#eab308" : "#422006" },
+              { y: s.y + 39, col: s.state === "green" ? "#22c55e" : "#052e16" },
+            ];
+            for (const b of bulbs) {
+              ctx.fillStyle = b.col;
+              ctx.beginPath(); ctx.arc(s.x + 10, b.y, 5, 0, Math.PI * 2); ctx.fill();
+            }
+          }
         }
       }
 
@@ -727,13 +723,13 @@
         drawMap();
 
         for (const p of pedestrians) {
-          ctx.fillStyle = "#f472b6";
-          ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = p.wrecked ? "#7f1d1d" : "#f472b6";
+          ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2); ctx.fill();
         }
 
-        if (tram) {
-          ctx.save(); ctx.translate(tram.x, level.horizY);
-          ctx.fillStyle = "#dc2626";
+        for (const t of trams) {
+          ctx.save(); ctx.translate(t.x, t.y);
+          ctx.fillStyle = t.wrecked ? "#450a0a" : "#dc2626";
           ctx.beginPath(); ctx.roundRect(-62, -10, 124, 20, 5); ctx.fill();
           ctx.restore();
         }
@@ -742,27 +738,38 @@
           ctx.save(); ctx.translate(train.x, train.y);
           ctx.fillStyle = "#0284c7";
           ctx.beginPath(); ctx.roundRect(-14, -train.len / 2, 28, train.len, 6); ctx.fill();
-          ctx.fillStyle = "#facc15";
-          ctx.fillRect(-10, train.dir > 0 ? train.len / 2 - 14 : -train.len / 2 + 4, 20, 10);
           ctx.restore();
         }
 
         for (const v of vehicles) {
           ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(v.angle);
-          ctx.fillStyle = "rgba(0,0,0,0.35)";
-          ctx.fillRect(-v.w / 2 + 2, -v.h / 2 + 3, v.w, v.h);
-          ctx.fillStyle = v.color;
+          ctx.fillStyle = v.wrecked ? "#3f3f46" : v.color;
           ctx.beginPath(); ctx.roundRect(-v.w / 2, -v.h / 2, v.w, v.h, 4); ctx.fill();
+          if (v.wrecked) {
+            ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-8, -6); ctx.lineTo(8, 6); ctx.moveTo(8, -6); ctx.lineTo(-8, 6); ctx.stroke();
+          }
           ctx.restore();
         }
 
-        drawLamps();
+        for (const lamp of level.lamps) {
+          if (nightMode) {
+            const g = ctx.createRadialGradient(lamp.x, lamp.y, 4, lamp.x, lamp.y, 92);
+            g.addColorStop(0, "rgba(254,240,138,0.34)");
+            g.addColorStop(1, "rgba(254,240,138,0)");
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(lamp.x, lamp.y, 92, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = nightMode ? "#fef08a" : "#cbd5e1";
+          ctx.beginPath(); ctx.arc(lamp.x, lamp.y, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+
         if (nightMode) {
           ctx.fillStyle = "rgba(2, 6, 23, 0.34)";
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          drawLamps();
         }
-        drawLights();
+
+        drawSignals();
       }
 
       (function loop() { update(); draw(); requestAnimationFrame(loop); })();
